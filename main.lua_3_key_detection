@@ -1,0 +1,21 @@
+text = "Press any key"
+
+function love.update(dt)
+    if love.keyboard.isDown("right") then
+        text = "Right key is pressed"
+    elseif love.keyboard.isDown("up") then
+        text = "Up key is pressed"
+    elseif love.keyboard.isDown("down") then
+        text = "Down key is pressed"
+    elseif love.keyboard.isDown("left") then
+        text = "Left key is pressed"
+    elseif love.keyboard.isDown("space") then
+        text = "Space key is pressed"
+    elseif love.keyboard.isDown("escape") then
+        text = "Escape key is pressed"
+    end
+end
+
+function love.draw()
+    love.graphics.print(text, 100, 100)
+end

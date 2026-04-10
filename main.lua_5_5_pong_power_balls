@@ -1,0 +1,287 @@
+function love.load()
+    width = love.graphics.getWidth()
+    height = love.graphics.getHeight()
+
+    -- Player Paddle
+    --paddle = { x = 50, y = 200, width = 10, height = 80, speed = 300 }
+    paddle = { x = 50, y = 200, width = 20, height = 120, speed = 300 }
+
+    -- Enemy Paddle
+    --enemy = { x = width - 60, y = 200, width = 10, height = 80, speed = 250 }
+    --enemy = { x = 50, y = 200, width = 20, height = 120, speed = 250 }
+    enemy = { x = width - 60, y = 200, width = 20, height = 120, speed = 250 }
+
+    -- Ball
+    --ball = { x = width / 2, y = height / 2, size = 10, dx = 200, dy = 200 }
+    ball = { x = width / 2, y = height / 2, size = 40, dx = 200, dy = 200 }
+
+    -- Score
+    playerScore = 0
+    enemyScore = 0
+
+    --Load Images
+    paddleImg = love.graphics.newImage("assets/image/paddle.png")
+    ballImg   = love.graphics.newImage("assets/image/ball.png")
+    bgImg     = love.graphics.newImage("assets/image/bg.png")
+
+    -- Load Sounds
+    paddleSound = love.audio.newSource("assets/sound/paddle.wav", "static")
+    wallSound   = love.audio.newSource("assets/sound/wall.wav", "static")
+    scoreSound  = love.audio.newSource("assets/sound/score.wav", "static")
+    
+    -- Load Power-up Sounds
+    powerSounds = {
+        B = love.audio.newSource("assets/sound/power_b.mp3", "static"),
+        F = love.audio.newSource("assets/sound/power_f.mp3", "static"),
+        S = love.audio.newSource("assets/sound/power_s.mp3", "static"),
+        N = love.audio.newSource("assets/sound/power_n.mp3", "static")
+    }
+
+    -- Background Music
+    bgm = love.audio.newSource("assets/sound/bgm.mp3", "stream")
+    bgm:setLooping(true)
+    bgm:setVolume(0.5)
+    bgm:play()
+
+    -- Power-up settings
+    powerUps = {}
+    powerTimer = 0
+    powerInterval = 25 -- 20 seconds
+    powerRadius = 15
+    powerFallSpeed = 50
+
+    -- Power-up settings-- Table to define the 4 types
+    powerTypes = {
+        {color = {1, 0, 0}, label = "B"}, -- Red
+        {color = {0, 0, 1}, label = "F"}, -- Blue
+        {color = {0, 1, 0}, label = "S"}, -- Green
+        {color = {1, 1, 1}, label = "N"}  -- White
+    }
+end
+
+function love.keypressed(key)
+    -- Toggle music
+    if key == "m" then
+        if bgm:isPlaying() then
+            bgm:pause()
+        else
+            bgm:play()
+        end
+    end
+
+    -- Volume down
+    if key == "down" then
+        local v = bgm:getVolume()
+        bgm:setVolume(math.max(0, v - 0.1))
+    end
+
+    -- Volume up
+    if key == "up" then
+        local v = bgm:getVolume()
+        bgm:setVolume(math.min(1, v + 0.1))
+    end
+end
+
+-- Reset Ball Function
+function resetBall(direction)
+    ball.x = width / 2
+    ball.y = height / 2
+    ball.dx = 200 * direction
+    ball.dy = math.random(-150, 150)
+end
+
+function love.update(dt)
+    -- Player movement
+    if love.keyboard.isDown("w") then
+        paddle.y = paddle.y - paddle.speed * dt
+    end
+    if love.keyboard.isDown("s") then
+        paddle.y = paddle.y + paddle.speed * dt
+    end
+
+    -- Keep player inside screen
+    paddle.y = math.max(0, math.min(height - paddle.height, paddle.y))
+    
+
+    -- Ball movement
+    ball.x = ball.x + ball.dx * dt
+    ball.y = ball.y + ball.dy * dt
+
+    -- Top collision
+    if ball.y <= 0 then
+        ball.y = 0
+        ball.dy = -ball.dy
+        wallSound:stop()
+        wallSound:play()
+    end
+
+    -- Bottom collision
+    if ball.y + ball.size >= height then
+        ball.y = height - ball.size
+        ball.dy = -ball.dy
+        wallSound:stop()
+        wallSound:play()
+    end
+
+    -- Player paddle collision
+    if ball.x <= paddle.x + paddle.width and
+       ball.y + ball.size >= paddle.y and
+       ball.y <= paddle.y + paddle.height then
+
+        ball.x = paddle.x + paddle.width
+        ball.dx = -ball.dx
+
+        paddleSound:stop()
+        paddleSound:play()
+    end
+
+    -- Enemy AI
+    if ball.y < enemy.y then
+        enemy.y = enemy.y - enemy.speed * dt
+    elseif ball.y > enemy.y then
+        enemy.y = enemy.y + enemy.speed * dt
+    end
+
+    -- Keep enemy inside screen
+    enemy.y = math.max(0, math.min(height - enemy.height, enemy.y))
+
+    -- Enemy paddle collision
+    if ball.x + ball.size >= enemy.x and
+       ball.y + ball.size >= enemy.y and
+       ball.y <= enemy.y + enemy.height then
+
+        ball.x = enemy.x - ball.size
+        ball.dx = -ball.dx
+
+        paddleSound:stop()
+        paddleSound:play()
+    end
+
+    -- Score system
+    if ball.x < 0 then
+        enemyScore = enemyScore + 1
+        scoreSound:stop()
+        scoreSound:play()
+        resetBall(1)
+    end
+
+    if ball.x > width then
+        playerScore = playerScore + 1
+        scoreSound:stop()
+        scoreSound:play()
+        resetBall(-1)
+    end
+
+
+    -- Timer logic
+    powerTimer = powerTimer + dt
+    if powerTimer >= powerInterval then
+        powerTimer = 0
+        -- Choose a random power type (1 to 4)
+        local typeIndex = math.random(1, #powerTypes)
+        local newPower = {
+            x = math.random(50, width - 50), -- Random horizontal position
+            y = -50,                         -- Start above the screen
+            info = powerTypes[typeIndex]
+        }
+        table.insert(powerUps, newPower)
+    end
+
+    -- Move power-ups down and remove if they leave the screen
+    for i = #powerUps, 1, -1 do
+        local p = powerUps[i]
+        p.y = p.y + powerFallSpeed * dt
+ 
+        -- Basic collision check with Player Paddle
+        if p.x > paddle.x and p.x < paddle.x + paddle.width and
+           p.y > paddle.y and p.y < paddle.y + paddle.height then
+            -- APPLY POWER EFFECT HERE (e.g., if p.info.label == "B" then ...)
+            table.remove(powerUps, i) 
+        end
+
+        -- Remove if it falls off bottom
+        if p.y > height + 50 then
+            table.remove(powerUps, i)
+        end
+    end
+
+    --BALL AND POWER BALL COLLISION
+    for i = #powerUps, 1, -1 do
+        local p = powerUps[i]
+        p.y = p.y + powerFallSpeed * dt
+
+        -- 1. Calculate centers
+        local ballCenterX = ball.x + ball.size / 2
+        local ballCenterY = ball.y + ball.size / 2
+        local ballRadius = ball.size / 2
+
+        -- 2. Check Distance between Ball center and Power-up center
+        local dx = ballCenterX - p.x
+        local dy = ballCenterY - p.y
+        local distance = math.sqrt(dx * dx + dy * dy)
+
+        -- 3. Collision Detection (If distance < sum of radii)
+        if distance < (ballRadius + powerRadius) then
+            -- Play the specific sound based on the label
+            local label = p.info.label
+            if powerSounds[label] then
+                powerSounds[label]:stop() -- Reset if already playing
+                powerSounds[label]:play()
+            end
+
+            -- Remove the power-up instantly
+            table.remove(powerUps, i)
+            
+            -- Optional: Add logic here to change ball behavior based on label
+            -- if label == "B" then ball.size = 80 end 
+        end
+
+        -- Keep your existing screen-boundary removal code below this...
+        if p.y > height + 50 then
+            table.remove(powerUps, i)
+        end
+    end
+end
+
+
+function love.draw()
+    -- 1. Set global color (White)
+    love.graphics.setColor(1, 1, 1, 1) -- The fourth '1' is the Alpha (transparency)
+    love.graphics.setBlendMode("alpha") -- This ensures transparent pixels aren't drawn
+
+    -- 2. Draw Background FIRST
+    love.graphics.draw(bgImg, 0, 0, 0, width / bgImg:getWidth(), height / bgImg:getHeight())
+
+    -- 3. Draw Paddles
+    love.graphics.draw(paddleImg, paddle.x, paddle.y, 0, paddle.width / paddleImg:getWidth(), paddle.height / paddleImg:getHeight() )
+    love.graphics.draw(paddleImg, enemy.x, enemy.y, 0, enemy.width / paddleImg:getWidth(), enemy.height / paddleImg:getHeight() )
+
+    -- 4. Draw Ball LAST (so it stays on top)
+    --love.graphics.draw(ballImg, ball.x, ball.y, 0, ball.size / ballImg:getWidth(), ball.size / ballImg:getHeight() )
+    love.graphics.circle("fill", ball.x + ball.size/2, ball.y + ball.size/2, ball.size/2)
+
+    -- 5. Draw UI/Text
+    --SCORE
+    love.graphics.print("Player: " .. playerScore, width / 4, 20)
+    love.graphics.print("Enemy: " .. enemyScore, width * 3 / 4, 20)
+    --CONTROL HINT
+    love.graphics.print("W/S: Move | M: Music | ↑↓: Volume", 20, height - 30)
+
+
+    -- 6. POWER BALL DRAW
+    for _, p in ipairs(powerUps) do
+        -- Draw the Colored Circle
+        love.graphics.setColor(p.info.color)
+        love.graphics.circle("fill", p.x, p.y, powerRadius)
+        
+        -- Draw the Letter Label
+        love.graphics.setColor(0, 0, 0) -- Black text for contrast
+        -- Center the text roughly in the circle
+        love.graphics.print(p.info.label, p.x - 5, p.y - 7)
+    end
+    
+    -- Reset color back to white for the rest of the game drawing
+    love.graphics.setColor(1, 1, 1, 1)
+end
+
+

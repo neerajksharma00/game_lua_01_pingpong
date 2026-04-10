@@ -1,0 +1,200 @@
+function love.load()
+    -- 1. Load the image file as "ImageData"
+    local icon = love.image.newImageData("assets/image/icon.png")
+    love.window.setIcon(icon)
+
+    love.window.setTitle("Ping Pong Power")
+    width = love.graphics.getWidth()
+    height = love.graphics.getHeight()
+
+    -- Paddles with Pause Properties
+    paddle = { 
+        x = 50, y = 200, width = 20, height = 120, speed = 300,
+        isPaused = false, pauseTimer = 0 
+    }
+    enemy = { 
+        x = width - 60, y = 200, width = 20, height = 120, speed = 250,
+        isPaused = false, pauseTimer = 0 
+    }
+
+    -- Ball
+    ball = { 
+        x = width / 2, y = height / 2, size = 40, 
+        dx = 200, dy = 200, baseSpeed = 200,
+        effect = "none", effectTimer = 0
+    }
+
+    playerScore = 0
+    enemyScore = 0
+
+    -- Assets (Ensure these paths are correct)
+    paddleImg = love.graphics.newImage("assets/image/paddle.png")
+    ballImg   = love.graphics.newImage("assets/image/ball.png")
+    bgImg     = love.graphics.newImage("assets/image/bg.png")
+
+    powerSounds = {
+        B = love.audio.newSource("assets/sound/power_b.mp3", "static"),
+        F = love.audio.newSource("assets/sound/power_f.mp3", "static"),
+        S = love.audio.newSource("assets/sound/power_s.mp3", "static"),
+        N = love.audio.newSource("assets/sound/power_n.mp3", "static")
+    }
+    paddleSound = love.audio.newSource("assets/sound/paddle.wav", "static")
+    wallSound   = love.audio.newSource("assets/sound/wall.wav", "static")
+    scoreSound  = love.audio.newSource("assets/sound/score.wav", "static")
+
+    bgm = love.audio.newSource("assets/sound/bgm.mp3", "stream")
+    bgm:setLooping(true)
+    bgm:play()
+
+    -- Power-ups
+    powerUps = {}
+    powerTimer = 0
+    powerInterval = 20
+    powerRadius = 25
+    powerFallSpeed = 40
+    powerTypes = {
+        {color = {1, 0, 0}, label = "B"},
+        {color = {0, 0, 1}, label = "F"},
+        {color = {0, 1, 0}, label = "S"},
+        {color = {1, 1, 1}, label = "N"}
+    }
+    bullets = {}
+end
+
+function resetBall(direction)
+    ball.x = width / 2
+    ball.y = height / 2
+    ball.dx = ball.baseSpeed * direction
+    ball.dy = math.random(-150, 150)
+    ball.effect = "none"
+end
+
+function love.update(dt)
+    -- 1. Handle Paddle Timers & Movement
+    if paddle.isPaused then
+        paddle.pauseTimer = paddle.pauseTimer - dt
+        if paddle.pauseTimer <= 0 then paddle.isPaused = false end
+    else
+        if love.keyboard.isDown("w") then paddle.y = paddle.y - paddle.speed * dt end
+        if love.keyboard.isDown("s") then paddle.y = paddle.y + paddle.speed * dt end
+    end
+    paddle.y = math.max(0, math.min(height - paddle.height, paddle.y))
+
+    if enemy.isPaused then
+        enemy.pauseTimer = enemy.pauseTimer - dt
+        if enemy.pauseTimer <= 0 then enemy.isPaused = false end
+    else
+        if ball.y < enemy.y + enemy.height/2 then enemy.y = enemy.y - enemy.speed * dt
+        elseif ball.y > enemy.y + enemy.height/2 then enemy.y = enemy.y + enemy.speed * dt end
+    end
+    enemy.y = math.max(0, math.min(height - enemy.height, enemy.y))
+
+    -- 2. Ball Movement (Always Free)
+    ball.x = ball.x + ball.dx * dt
+    ball.y = ball.y + ball.dy * dt
+
+    if ball.effectTimer > 0 then
+        ball.effectTimer = ball.effectTimer - dt
+        if ball.effectTimer <= 0 then ball.effect = "none" end
+    end
+
+    -- 3. Power-up Spawning & Falling
+    powerTimer = powerTimer + dt
+    if powerTimer >= powerInterval then
+        powerTimer = 0
+        table.insert(powerUps, {
+            x = math.random(50, width - 50), y = -50,
+            info = powerTypes[math.random(1, #powerTypes)]
+        })
+    end
+
+    for i = #powerUps, 1, -1 do
+        local p = powerUps[i]
+        p.y = p.y + powerFallSpeed * dt
+        local dx, dy = (ball.x + ball.size/2) - p.x, (ball.y + ball.size/2) - p.y
+        if math.sqrt(dx*dx + dy*dy) < (ball.size/2 + powerRadius) then
+            ball.effect = p.info.label
+            ball.effectTimer = 10
+            if powerSounds[ball.effect] then powerSounds[ball.effect]:play() end
+            if ball.effect == "S" then ball.dx = (ball.dx > 0 and 1 or -1) * 400
+            elseif ball.effect == "N" then ball.dx = (ball.dx > 0 and 1 or -1) * 200 end
+            table.remove(powerUps, i)
+        elseif p.y > height + 50 then table.remove(powerUps, i) end
+    end
+
+    -- 4. Bullets
+    for i = #bullets, 1, -1 do
+        local b = bullets[i]
+        b.x = b.x + b.dx * dt
+        if b.x > enemy.x and b.x < enemy.x + enemy.width and b.y > enemy.y and b.y < enemy.y + enemy.height then
+            enemy.isPaused, enemy.pauseTimer = true, 5
+            table.remove(bullets, i)
+        elseif b.x > paddle.x and b.x < paddle.x + paddle.width and b.y > paddle.y and b.y < paddle.y + paddle.height then
+            paddle.isPaused, paddle.pauseTimer = true, 5
+            table.remove(bullets, i)
+        elseif b.x < 0 or b.x > width then table.remove(bullets, i) end
+    end
+
+    -- 5. Collisions
+    if ball.y <= 0 or ball.y + ball.size >= height then
+        ball.dy = -ball.dy
+        wallSound:play()
+    end
+
+    local function handlePaddleHit(hp)
+        paddleSound:play()
+        if ball.effect == "B" then
+            hp.isPaused, hp.pauseTimer = true, 10
+            ball.effect = "none"
+        elseif ball.effect == "F" then
+            table.insert(bullets, {x = ball.x, y = ball.y + ball.size/2, dx = (ball.dx > 0 and 500 or -500)})
+        end
+    end
+
+    if ball.x <= paddle.x + paddle.width and ball.y + ball.size >= paddle.y and ball.y <= paddle.y + paddle.height then
+        ball.dx = math.abs(ball.dx)
+        handlePaddleHit(paddle)
+    elseif ball.x + ball.size >= enemy.x and ball.y + ball.size >= enemy.y and ball.y <= enemy.y + enemy.height then
+        ball.dx = -math.abs(ball.dx)
+        handlePaddleHit(enemy)
+    end
+
+    -- 6. Score
+    if ball.x < 0 then enemyScore = enemyScore + 1; scoreSound:play(); resetBall(1)
+    elseif ball.x > width then playerScore = playerScore + 1; scoreSound:play(); resetBall(-1) end
+end
+
+function love.draw()
+    love.graphics.setColor(1, 1, 1)
+    love.graphics.draw(bgImg, 0, 0, 0, width / bgImg:getWidth(), height / bgImg:getHeight())
+
+    -- Draw Paddles (Gray if paused)
+    if paddle.isPaused then love.graphics.setColor(1, 0, 0, 0.5) end
+    love.graphics.draw(paddleImg, paddle.x, paddle.y, 0, paddle.width/paddleImg:getWidth(), paddle.height/paddleImg:getHeight())
+    
+    love.graphics.setColor(1, 1, 1)
+    if enemy.isPaused then love.graphics.setColor(1, 0, 0, 0.5) end
+    love.graphics.draw(paddleImg, enemy.x, enemy.y, 0, enemy.width/paddleImg:getWidth(), enemy.height/paddleImg:getHeight())
+
+    -- Draw Ball
+    love.graphics.setColor(1, 1, 1)
+    if ball.effect == "B" then love.graphics.setColor(1, 0, 0)
+    elseif ball.effect == "F" then love.graphics.setColor(0, 0, 1)
+    elseif ball.effect == "S" then love.graphics.setColor(0, 1, 0) end
+    love.graphics.circle("fill", ball.x + ball.size/2, ball.y + ball.size/2, ball.size/2)
+
+    -- Power-ups & Bullets
+    love.graphics.setColor(1, 1, 0)
+    for _, b in ipairs(bullets) do love.graphics.circle("fill", b.x, b.y, 5) end
+
+    for _, p in ipairs(powerUps) do
+        love.graphics.setColor(p.info.color)
+        love.graphics.circle("fill", p.x, p.y, powerRadius)
+        love.graphics.setColor(0, 0, 0)
+        love.graphics.print(p.info.label, p.x - 5, p.y - 7)
+    end
+
+    love.graphics.setColor(1, 1, 1)
+    love.graphics.print("Player: " .. playerScore, width / 4, 20)
+    love.graphics.print("Enemy: " .. enemyScore, width * 3 / 4, 20)
+end

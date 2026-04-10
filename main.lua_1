@@ -1,0 +1,12 @@
+function love.load()
+    x = 100
+end
+
+function love.update(dt)
+    x = x + 100 * dt
+end
+
+function love.draw()
+    love.graphics.print("Game is running!", 100, 50)
+    love.graphics.rectangle("fill", x, 200, 60, 60)
+end

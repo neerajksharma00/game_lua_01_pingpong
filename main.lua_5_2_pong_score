@@ -1,0 +1,107 @@
+function love.load()
+    width = love.graphics.getWidth()
+    height = love.graphics.getHeight()
+
+    -- Paddle (Player)
+    paddle = {x = 50, y = 200, width = 10, height = 80, speed = 300}
+
+    -- Enemy Paddle
+    enemy = {x = width - 60, y = 200, width = 10, height = 80, speed = 250}
+
+    -- Ball
+    ball = {x = width/2, y = height/2, size = 10, dx = 200, dy = 200}
+
+    -- Score
+    playerScore = 0
+    enemyScore = 0
+end
+
+function resetBall(direction)
+    ball.x = width/2
+    ball.y = height/2
+
+    ball.dx = 200 * direction
+    ball.dy = math.random(-150, 150)
+end
+
+function love.update(dt)
+    -- Player movement
+    if love.keyboard.isDown("w") then
+        paddle.y = paddle.y - paddle.speed * dt
+    end
+    if love.keyboard.isDown("s") then
+        paddle.y = paddle.y + paddle.speed * dt
+    end
+
+    -- Keep player inside screen
+    paddle.y = math.max(0, math.min(height - paddle.height, paddle.y))
+
+    -- Ball movement
+    ball.x = ball.x + ball.dx * dt
+    ball.y = ball.y + ball.dy * dt
+
+    -- Top/bottom collision
+    if ball.y <= 0 then
+        ball.y = 0
+        ball.dy = -ball.dy
+    end
+
+    if ball.y + ball.size >= height then
+        ball.y = height - ball.size
+        ball.dy = -ball.dy
+    end
+
+    -- Player paddle collision
+    if ball.x <= paddle.x + paddle.width and
+       ball.y + ball.size >= paddle.y and
+       ball.y <= paddle.y + paddle.height then
+
+        ball.x = paddle.x + paddle.width -- push out
+        ball.dx = -ball.dx
+    end
+
+    -- Enemy AI
+    if ball.y < enemy.y then
+        enemy.y = enemy.y - enemy.speed * dt
+    elseif ball.y > enemy.y then
+        enemy.y = enemy.y + enemy.speed * dt
+    end
+
+    -- Keep enemy inside screen
+    enemy.y = math.max(0, math.min(height - enemy.height, enemy.y))
+
+    -- Enemy collision
+    if ball.x + ball.size >= enemy.x and
+       ball.y + ball.size >= enemy.y and
+       ball.y <= enemy.y + enemy.height then
+
+        ball.x = enemy.x - ball.size -- push out
+        ball.dx = -ball.dx
+    end
+
+    -- Score system
+    if ball.x < 0 then
+        enemyScore = enemyScore + 1
+        resetBall(1)
+    end
+
+    if ball.x > width then
+        playerScore = playerScore + 1
+        resetBall(-1)
+    end
+end
+
+function love.draw()
+    -- Player
+    love.graphics.rectangle("fill", paddle.x, paddle.y, paddle.width, paddle.height)
+
+    -- Enemy
+    love.graphics.rectangle("fill", enemy.x, enemy.y, enemy.width, enemy.height)
+
+    -- Ball
+    love.graphics.rectangle("fill", ball.x, ball.y, ball.size, ball.size)
+
+    -- Score display
+    love.graphics.print("Player: " .. playerScore, width/4, 20)
+    love.graphics.print("Enemy: " .. enemyScore, width * 3/4, 20)
+end

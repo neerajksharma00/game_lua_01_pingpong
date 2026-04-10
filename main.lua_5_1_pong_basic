@@ -1,0 +1,72 @@
+function love.load()
+    -- Paddle
+    paddle = {x = 50,y = 200,width = 10,height = 80,speed = 300}
+
+    -- Ball
+    ball = {x = 400,y = 300,size = 10,dx = 200,dy = 200}
+
+    -- Enemy Paddle
+    enemy = {x = 750,y = 200,width = 10,height = 80,speed = 250}
+end
+
+function love.update(dt)
+    -- Paddle movement
+    if love.keyboard.isDown("w") then
+        paddle.y = paddle.y - paddle.speed * dt
+    end
+    if love.keyboard.isDown("s") then
+        paddle.y = paddle.y + paddle.speed * dt
+    end
+
+    -- Ball movement
+    ball.x = ball.x + ball.dx * dt
+    ball.y = ball.y + ball.dy * dt
+
+    -- Ball bounce (top/bottom)
+    if ball.y <= 0 or ball.y + ball.size >= love.graphics.getHeight() then
+        ball.dy = -ball.dy
+    end
+    --if ball.y <= 0 or ball.y >= 600 then
+    --    ball.dy = -ball.dy
+    --end
+
+    -- Collision with paddle
+    if ball.x <= paddle.x + paddle.width and
+       ball.y + ball.size >= paddle.y and
+       ball.y <= paddle.y + paddle.height then
+        ball.dx = -ball.dx
+    end
+
+    -- If ball goes left (missed)
+    if ball.x < 0 then
+        ball.x = 400
+        ball.y = 300
+    end
+
+    -- Simple AI For Enemy
+    if ball.y < enemy.y then
+        enemy.y = enemy.y - enemy.speed * dt
+    elseif ball.y > enemy.y then
+        enemy.y = enemy.y + enemy.speed * dt
+    end
+
+
+    --Collison with Enemy
+    if ball.x + ball.size >= enemy.x and
+       ball.y + ball.size >= enemy.y and
+       ball.y <= enemy.y + enemy.height then
+        ball.dx = -ball.dx
+    end
+
+end
+
+function love.draw()
+    -- Paddle
+    love.graphics.rectangle("fill", paddle.x, paddle.y, paddle.width, paddle.height)
+
+    -- Ball
+    love.graphics.rectangle("fill", ball.x, ball.y, ball.size, ball.size)
+
+    -- Paddle Enemy
+    love.graphics.rectangle("fill", enemy.x, enemy.y, enemy.width, enemy.height)
+end
